@@ -375,6 +375,7 @@ public class EmbeddedSQL {
 			System.out.println("3. View reviews");
 			System.out.println("4. Ban a user");
 			System.out.println("5. Remove a review");
+			System.out.printlm("6. Reports (8 Queries)")
 			System.out.println("0. Logout");
 			switch (readChoice()) {
 				case 1: ShowUsers(esql); break;
@@ -382,6 +383,32 @@ public class EmbeddedSQL {
 				case 3: ShowReviews(esql); break;
 				case 4: BanUser(esql, adminID); break;
 				case 5: RemoveReview(esql, adminID); break;
+				case 6: ReportsMenu(esql); break;
+				case 0: keepon = false; break;
+				default: System.out.println("Unrecognized choice!"); break;
+			}
+		}
+	}
+
+	// ReportsMenu() function. Reused the while, switch, and readChoice() from Lab 6.
+	public static void ReportsMenu(EmbeddedSQL esql) {
+		boolean keepon = true;
+		while (keepon) {
+			System.out.println("\nREPORTS");
+			System.out.println("1. Available tutors with an average rating of 4 or higher");
+			System.out.println("2. Reviews by students who booked a session with a tutor");
+			System.out.println("3. Lowest rated review for a tutor");
+			System.out.println("4. Low rated tutors with no scheduled sessions (ban candidates)");
+			System.out.println("5. Students with canceled sessions");
+			System.out.println("6. All scheduled sessions");
+			System.out.println("0. Back");
+			switch (readChoice()) {
+				case 1: AvailableGoodTutors(esql); break;
+				case 2: StudentReviewsForTutor(esql); break;
+				case 3: LowestReviewForTutor(esql); break;
+				case 4: LowRatedTutors(esql); break;
+				case 5: StudentsWithCanceledSessions(esql); break;
+				case 6: ScheduledSessions(esql); break;
 				case 0: keepon = false; break;
 				default: System.out.println("Unrecognized choice!"); break;
 			}
@@ -779,4 +806,126 @@ public class EmbeddedSQL {
 			System.out.println("Error: " + e.getMessage());
 		}
 	}
+
+	// REPORT MENU QUERIES 6, 2 new
+
+	// Query 1: List all tutors who currently have no sessions scheduled and have an average of 4 stars rating
+	public static void AvailableGoodTutors(EmbeddedSQL esql) {
+		try {
+			String query = "SELECT T.tutorID, T.tname, T.expertise, T.availability, ROUND(AVG(R.rating), 2) AS avg_rating " +
+			               "FROM TUTORS T, REVIEWS R " +
+			               "WHERE T.tutorID = R.tutorID AND R.review_type = 'Student' " +
+			               "AND R.removed_by IS NULL AND T.banned_by IS NULL " +
+			               "AND NOT EXISTS (SELECT 1 FROM SESSIONS S " +
+			               					"WHERE S.tutorID = T.tutorID AND S.status = 'Scheduled') " +
+			               "GROUP BY T.tutorID, T.tname, T.expertise, T.availability " +
+			               "HAVING AVG(R.rating) >= 4 " +
+			               "ORDER BY avg_rating DESC";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println(e.getMessage());
+		}
+	}
+
+	// Query 2: Find the reviews of students who have booked a session with the input name
+	public static void StudentReviewsForTutor(EmbeddedSQL esql) {
+		try {
+			System.out.print("\tEnter tutor name: ");
+			String name = in.readLine();
+			String query = "SELECT R.reviewID, ST.sname AS student, T2.tname AS reviewed_tutor, R.rating, R.comment, R.review_date " +
+			               "FROM REVIEWS R, STUDENTS ST, TUTORS T2 " +
+			               "WHERE R.studentID = ST.studentID AND R.tutorID = T2.tutorID " +
+			               "AND R.review_type = 'Student' AND R.removed_by IS NULL " +
+			               "AND ST.studentID IN (SELECT S.studentID FROM SESSIONS S, TUTORS T " +
+												"WHERE S.tutorID = T.tutorID AND LOWER(T.tname) LIKE LOWER(?) " +
+												"AND S.status IN ('Scheduled', 'In Progress', 'Completed')) " +
+			               "ORDER BY R.review_date, R.reviewID";
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setString(1, "%" + name + "%");
+			ResultSet rs = stmt.executeQuery();
+			int rowCount = printResults(rs);
+			rs.close();
+			stmt.close();
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println("Error: " + e.getMessage());
+		}
+	}
+
+	// Query 3: Find the lowest rated review for the input Tutor name
+	public static void LowestReviewForTutor(EmbeddedSQL esql) {
+		try {
+			System.out.print("\tEnter tutor name: ");
+			String name = in.readLine();
+			String query = "SELECT R.reviewID, T.tname AS tutor, ST.sname AS student, R.rating, R.comment, R.review_date " +
+			               "FROM REVIEWS R, TUTORS T, STUDENTS ST " +
+			               "WHERE R.tutorID = T.tutorID AND R.studentID = ST.studentID " +
+			               "AND R.review_type = 'Student' AND R.removed_by IS NULL " +
+			               "AND LOWER(T.tname) LIKE LOWER(?) " +
+			               "AND R.rating = (SELECT MIN(R2.rating) FROM REVIEWS R2 " +
+			               					"WHERE R2.tutorID = R.tutorID AND R2.review_type = 'Student' AND R2.removed_by IS NULL)";
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setString(1, "%" + name + "%");
+			ResultSet rs = stmt.executeQuery();
+			int rowCount = printResults(rs);
+			rs.close();
+			stmt.close();
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println("Error: " + e.getMessage());
+		}
+	}
+
+	// Query 4: Find all tutors with less than 2 star average rating and no sessions with scheduled status
+	public static void LowRatedTutors(EmbeddedSQL esql) {
+		try {
+			String query = "SELECT T.tutorID, T.tname, T.email, ROUND(AVG(R.rating), 2) AS avg_rating " +
+			               "FROM TUTORS T, REVIEWS R " +
+			               "WHERE T.tutorID = R.tutorID AND R.review_type = 'Student' " +
+			               "AND R.removed_by IS NULL AND T.banned_by IS NULL " +
+			               "AND NOT EXISTS (SELECT 1 FROM SESSIONS S " +
+											"WHERE S.tutorID = T.tutorID AND S.status = 'Scheduled') " +
+			               "GROUP BY T.tutorID, T.tname, T.email " +
+			               "HAVING AVG(R.rating) < 2 " +
+			               "ORDER BY avg_rating";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println(e.getMessage());
+		}
+	}
+
+	// Query 5: Find all student names who have a session status of cancelled
+	public static void StudentsWithCanceledSessions(EmbeddedSQL esql) {
+		try {
+			String query = "SELECT ST.studentID, ST.sname, COUNT(*) AS canceled_sessions " +
+			               "FROM STUDENTS ST, SESSIONS S " +
+			               "WHERE ST.studentID = S.studentID AND S.status = 'Canceled' " +
+			               "GROUP BY ST.studentID, ST.sname " +
+			               "ORDER BY canceled_sessions DESC, ST.sname";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println(e.getMessage());
+		}
+	}
+
+	// Query 6: Find all sessions with status of scheduled
+	public static void ScheduledSessions(EmbeddedSQL esql) {
+		try {
+			String query = "SELECT S.sessionID, S.course_name, S.session_date, S.start_time, S.end_time, " +
+			               "S.location, ST.sname AS student, T.tname AS tutor " +
+			               "FROM SESSIONS S, STUDENTS ST, TUTORS T " +
+			               "WHERE S.studentID = ST.studentID AND S.tutorID = T.tutorID AND S.status = 'Scheduled' " +
+			               "ORDER BY S.session_date, S.start_time";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
+		} catch (Exception e) {
+			System.out.println(e.getMessage());
+		}
+	}
+
 }
+
+
