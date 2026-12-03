@@ -375,7 +375,7 @@ public class EmbeddedSQL {
 			System.out.println("3. View reviews");
 			System.out.println("4. Ban a user");
 			System.out.println("5. Remove a review");
-			System.out.printlm("6. Reports (8 Queries)")
+			System.out.println("6. Reports (8 Queries)");
 			System.out.println("0. Logout");
 			switch (readChoice()) {
 				case 1: ShowUsers(esql); break;
