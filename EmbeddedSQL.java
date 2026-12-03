@@ -896,7 +896,7 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// Query 5: Find all student names who have a session status of cancelled
+	// Query 5: Find all student names and their count of session status of cancelled
 	public static void StudentsWithCanceledSessions(EmbeddedSQL esql) {
 		try {
 			String query = "SELECT ST.studentID, ST.sname, COUNT(*) AS canceled_sessions " +
