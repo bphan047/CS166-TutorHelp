@@ -7,6 +7,7 @@ import java.sql.Statement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.PreparedStatement;
 import java.io.File;
 import java.io.FileReader;
 import java.io.BufferedReader;
@@ -140,7 +141,30 @@ public class EmbeddedSQL {
 		return in.readLine();
 	}
 
-	// New Register() function for TutorHelp, based on PetHelp.
+	// Prints a ResultSet the same way Lab 6's executeQuery() does. Returns the row count.
+	public static int printResults(ResultSet rs) throws SQLException {
+		ResultSetMetaData rsmd = rs.getMetaData();
+		int numCol = rsmd.getColumnCount();
+		int rowCount = 0;
+		boolean outputHeader = true;
+		while (rs.next()) {
+			if (outputHeader) {
+				for (int i = 1; i <= numCol; i++) {
+					System.out.print(rsmd.getColumnName(i) + "\t");
+				}
+				System.out.println();
+				outputHeader = false;
+			}
+			for (int i = 1; i <= numCol; i++) {
+				System.out.print(rs.getString(i) + "\t");
+			}
+			System.out.println();
+			++rowCount;
+		}
+		return rowCount;
+	}
+	
+	// Register() function based on PetHelp.
 	public static void Register(EmbeddedSQL esql) {
 		try {
 			System.out.println("1. Register as Student");
@@ -172,10 +196,33 @@ public class EmbeddedSQL {
 			}
 			// Added jBCrypt for password hashing; not from Lab 6.
 			String passwordHash = BCrypt.hashpw(password, BCrypt.gensalt());
-			// Jacob: SQL to register the student or tutor goes here.
-			// Save the hashed password and check for duplicate accounts.
-			// Use PreparedStatement for user input.
-			boolean created = false; // Replace this with the INSERT result.
+			// Register SQL
+			String query;
+			if (role.equals("Student")) {
+				query = "INSERT INTO STUDENTS (studentID, sname, college, major, email, password_hash) " +
+				        "VALUES ((SELECT COALESCE(MAX(studentID), 0) + 1 FROM STUDENTS), ?, ?, ?, ?, ?)"; // the variables storing
+			} else {
+				query = "INSERT INTO TUTORS (tutorID, tname, college, expertise, email, password_hash) " +
+				        "VALUES ((SELECT COALESCE(MAX(tutorID), 0) + 1 FROM TUTORS), ?, ?, ?, ?, ?)";
+			}
+			boolean created = false;
+			try { // fill in values typed in by user during registration
+				PreparedStatement stmt = esql._connection.prepareStatement(query);
+				stmt.setString(1, name);
+				stmt.setString(2, college);
+				stmt.setString(3, details);
+				stmt.setString(4, email);
+				stmt.setString(5, passwordHash);
+				stmt.executeUpdate();
+				stmt.close();
+				created = true;
+			} catch (SQLException e) {
+				if ("23505".equals(e.getSQLState())) {
+					System.out.println("That email is already registered.");
+				} else {
+					System.out.println("Database error: " + e.getMessage());
+				}
+			}
 			if (created) {
 				System.out.println("Account created. You can now log in.");
 			} else {
@@ -186,14 +233,14 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New Login() function for TutorHelp, based on PetHelp.
+	// Login() function based on PetHelp.
 	public static void Login(EmbeddedSQL esql) {
 		try {
 			System.out.println("1. Student");
 			System.out.println("2. Tutor");
 			System.out.println("3. Admin");
 			int choice = readChoice();
-			String role;
+			String role;	// select role
 			if (choice == 1) {
 				role = "Student";
 			} else if (choice == 2) {
@@ -206,16 +253,39 @@ public class EmbeddedSQL {
 			}
 			String email = readText("Email: ");
 			String password = readText("Password: ");
-			// Jacob: SQL to get the user's hashed password goes here.
-			// Check if the account exists or is banned.
-			String passwordHash = null; // Replace this with the password hash from SQL.
+			String query;
+			if (role.equals("Student")) { // search compares for user credentials match
+				query = "SELECT studentID, password_hash, banned_by FROM STUDENTS WHERE email = ?";
+			} else if (role.equals("Tutor")) {
+				query = "SELECT tutorID, password_hash, banned_by FROM TUTORS WHERE email = ?";
+			} else {
+				query = "SELECT adminID, password_hash, NULL::int FROM ADMINS WHERE email = ?";
+			}
+			// defaults
+			String passwordHash = null;
+			int userID = -1;
+			boolean banned = false;
+			// filling into ?
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setString(1, email);
+			ResultSet rs = stmt.executeQuery();
+			if (rs.next()) {
+				userID = rs.getInt(1);
+				passwordHash = rs.getString(2);
+				rs.getInt(3);
+				banned = !rs.wasNull();
+			}
+			rs.close();
+			stmt.close();
 			// Added jBCrypt password verification; not from Lab 6.
 			if (passwordHash == null || !BCrypt.checkpw(password, passwordHash)) {
 				System.out.println("Incorrect login information.");
 				return;
 			}
-			// Jacob: SQL to get the user's ID goes here.
-			int userID = -1; // Replace this with the ID from SQL.
+			if (banned) { // can't access account when banned
+				System.out.println("This account has been banned.");
+				return;
+			}
 			if (userID <= 0) {
 				System.out.println("Account unavailable.");
 				return;
@@ -233,7 +303,7 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New StudentMenu() function. Reused the while, switch, and readChoice() from Lab 6.
+	// StudentMenu() function. Reused the while, switch, and readChoice() from Lab 6
 	public static void StudentMenu(EmbeddedSQL esql, int studentID) {
 		boolean keepon = true;
 		while (keepon) {
@@ -264,7 +334,7 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New TutorMenu() function. Reused the while, switch, and readChoice() from Lab 6.
+	// TutorMenu() function. Reused the while, switch, and readChoice() from Lab 6
 	public static void TutorMenu(EmbeddedSQL esql, int tutorID) {
 		boolean keepon = true;
 		while (keepon) {
@@ -295,7 +365,7 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New AdminMenu() function. Reused the while, switch, and readChoice() from Lab 6.
+	// AdminMenu() function. Reused the while, switch, and readChoice() from Lab 6.
 	public static void AdminMenu(EmbeddedSQL esql, int adminID) {
 		boolean keepon = true;
 		while (keepon) {
@@ -318,16 +388,29 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New BrowseSessions() function for TutorHelp. Jacob will add the SQL.
+	// BrowseSessions() function
 	public static void BrowseSessions(EmbeddedSQL esql, String host) {
-		try {
-			// Jacob: SQL to get all open sessions posted by the selected role goes here.
+		try { // SQL to get all open sessions posted by the selected role
+			String query;
+			if (host.equals("Tutor")) {
+				query = "SELECT S.sessionID, T.tname AS tutor, S.course_name, S.session_date, S.start_time, " +
+				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
+				        "FROM SESSIONS S, TUTORS T " +
+				        "WHERE S.tutorID = T.tutorID AND S.status = 'Open' AND S.session_host = 'Tutor'";
+			} else {
+				query = "SELECT S.sessionID, ST.sname AS student, S.course_name, S.session_date, S.start_time, " +
+				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
+				        "FROM SESSIONS S, STUDENTS ST " +
+				        "WHERE S.studentID = ST.studentID AND S.status = 'Open' AND S.session_host = 'Student'";
+			}
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 		}
 	}
 
-	// New PostSession() function. Uses Double.parseDouble() from the Lab 6 lecture.
+	// PostSession() function. Uses Double.parseDouble() from the Lab 6 lecture.
 	public static void PostSession(EmbeddedSQL esql, String role, int userID) {
 		try {
 			String course = readText("Course name: ");
@@ -337,9 +420,32 @@ public class EmbeddedSQL {
 			double rate = Double.parseDouble(readText("Hourly rate: "));
 			String location = readText("Location: ");
 			String summary = readText("Session summary: ");
-			// Jacob: SQL to create a new tutoring session goes here.
-			// Make sure the user can post it and give the session a unique ID.
-			boolean created = false; // Replace this with the INSERT result.
+			// SQL to create a new tutoring session
+			// Ensures the user can post it and give the session a unique ID.
+			String query;
+			if (role.equals("Student")) {
+				query = "INSERT INTO SESSIONS (sessionID, session_date, start_time, end_time, hourly_rate, " +
+				        "status, course_name, location, studentID, tutorID, session_summary, session_host) " +
+				        "VALUES ((SELECT COALESCE(MAX(sessionID), 0) + 1 FROM SESSIONS), " +
+				        "CAST(? AS DATE), CAST(? AS TIME), CAST(? AS TIME), ?, 'Open', ?, ?, ?, NULL, ?, 'Student')";
+			} else {
+				query = "INSERT INTO SESSIONS (sessionID, session_date, start_time, end_time, hourly_rate, " +
+				        "status, course_name, location, studentID, tutorID, session_summary, session_host) " +
+				        "VALUES ((SELECT COALESCE(MAX(sessionID), 0) + 1 FROM SESSIONS), " +
+				        "CAST(? AS DATE), CAST(? AS TIME), CAST(? AS TIME), ?, 'Open', ?, ?, NULL, ?, ?, 'Tutor')";
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query); // connect and run
+			// fill in the ?
+			stmt.setString(1, date);
+			stmt.setString(2, start);
+			stmt.setString(3, end);
+			stmt.setDouble(4, rate);
+			stmt.setString(5, course);
+			stmt.setString(6, location);
+			stmt.setInt(7, userID);
+			stmt.setString(8, summary);
+			boolean created = stmt.executeUpdate() > 0;
+			stmt.close(); 
 			if (created) {
 				System.out.println("Tutoring session posted!");
 			} else {
@@ -350,13 +456,35 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New ApplyToSession() function. Uses Integer.parseInt() from the Lab 6 lecture.
+	// ApplyToSession() function. Uses Integer.parseInt() from the Lab 6 lecture.
 	public static void ApplyToSession(EmbeddedSQL esql, String role, int userID) {
-		try {
+		try {	// SQL to apply to a tutoring session
 			int sessionID = Integer.parseInt(readText("Session ID: "));
-			// Jacob: SQL to apply to a tutoring session goes here.
-			// Make sure the session is open and the user hasn't already applied.
-			boolean applied = false; // Replace this with the INSERT result.
+			String query;
+			if (role.equals("Student")) {
+				query = "INSERT INTO STUDENT_APPLY (studentID, sessionID) " +
+				        "SELECT ?, sessionID FROM SESSIONS " +
+				        "WHERE sessionID = ? AND status = 'Open' AND session_host = 'Tutor'";
+			} else {
+				query = "INSERT INTO TUTOR_APPLY (tutorID, sessionID) " +
+				        "SELECT ?, sessionID FROM SESSIONS " +
+				        "WHERE sessionID = ? AND status = 'Open' AND session_host = 'Student'";
+			}
+			boolean applied = false;
+			try {
+				PreparedStatement stmt = esql._connection.prepareStatement(query);
+				// fill ?
+				stmt.setInt(1, userID);
+				stmt.setInt(2, sessionID);
+				applied = stmt.executeUpdate() > 0;
+				stmt.close();
+			} catch (SQLException e) { // ensures the session is open and the user hasn't already applied
+				if ("23505".equals(e.getSQLState())) {
+					System.out.println("You already applied to this session.");
+				} else {
+					System.out.println("Database error: " + e.getMessage());
+				}
+			}
 			if (applied) {
 				System.out.println("Application submitted!");
 			} else {
@@ -367,55 +495,114 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New ViewApplicants() function. Uses Integer.parseInt() from the Lab 6 lecture.
+	// ViewApplicants() function. Uses Integer.parseInt() from the Lab 6 lecture.
 	public static void ViewApplicants(EmbeddedSQL esql, String role, int userID) {
-		try {
+		try { // SQL to get all applicants for this session goes here, ensures the session belongs to the logged-in user.
 			int sessionID = Integer.parseInt(readText("Your session ID: "));
-			// Jacob: SQL to get all applicants for this session goes here.
-			// Make sure the session belongs to the logged-in user.
+			String query;
+			if (role.equals("Student")) {
+				query = "SELECT T.tutorID AS applicant_id, T.tname AS name, T.expertise, T.availability " +
+				        "FROM TUTOR_APPLY A, TUTORS T, SESSIONS S " +
+				        "WHERE A.tutorID = T.tutorID AND A.sessionID = S.sessionID " +
+				        "AND S.sessionID = ? AND S.studentID = ? AND S.session_host = 'Student'";
+			} else {
+				query = "SELECT ST.studentID AS applicant_id, ST.sname AS name, ST.major, ST.year " +
+				        "FROM STUDENT_APPLY A, STUDENTS ST, SESSIONS S " +
+				        "WHERE A.studentID = ST.studentID AND A.sessionID = S.sessionID " +
+				        "AND S.sessionID = ? AND S.tutorID = ? AND S.session_host = 'Tutor'";
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			// fill ?
+			stmt.setInt(1, sessionID);
+			stmt.setInt(2, userID);
+			ResultSet rs = stmt.executeQuery();
+			int rowCount = printResults(rs);
+			rs.close();
+			stmt.close();
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println("Error: " + e.getMessage());
 		}
 	}
 
-	// New AcceptApplicant() function. Uses Integer.parseInt() from the Lab 6 lecture.
+	// AcceptApplicant() function. Uses Integer.parseInt() from the Lab 6 lecture.
 	public static void AcceptApplicant(EmbeddedSQL esql, String role, int userID) {
-		try {
+		try { // SQL to accept an applicant
 			int sessionID = Integer.parseInt(readText("Your session ID: "));
 			int applicantID = Integer.parseInt(readText("Applicant ID: "));
-			// Jacob: SQL to accept an applicant goes here.
-			// Check that the user owns the session and the applicant actually applied.
-			// Change the session status to Scheduled.
-			boolean accepted = false; // Replace this with the UPDATE result.
-			if (accepted) {
-				System.out.println("Applicant accepted! Session scheduled.");
+			String query;
+			if (role.equals("Student")) {
+				query = "UPDATE SESSIONS SET tutorID = ?, status = 'Scheduled' " +
+				        "WHERE sessionID = ? AND studentID = ? AND session_host = 'Student' AND status = 'Open' " +
+				        "AND EXISTS (SELECT 1 FROM TUTOR_APPLY A, TUTORS T " +
+				        "WHERE A.tutorID = T.tutorID AND T.banned_by IS NULL AND A.tutorID = ? AND A.sessionID = ?)";
 			} else {
+				query = "UPDATE SESSIONS SET studentID = ?, status = 'Scheduled' " +
+				        "WHERE sessionID = ? AND tutorID = ? AND session_host = 'Tutor' AND status = 'Open' " +
+				        "AND EXISTS (SELECT 1 FROM STUDENT_APPLY A, STUDENTS ST " +
+				        "WHERE A.studentID = ST.studentID AND ST.banned_by IS NULL AND A.studentID = ? AND A.sessionID = ?)";
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setInt(1, applicantID);
+			stmt.setInt(2, sessionID);
+			stmt.setInt(3, userID);
+			stmt.setInt(4, applicantID);
+			stmt.setInt(5, sessionID);
+			boolean accepted = stmt.executeUpdate() > 0;
+			stmt.close();
+			if (accepted) { // Change the session status to Scheduled.
+				System.out.println("Applicant accepted! Session scheduled.");
+			} else { 
 				System.out.println("Could not accept applicant.");
 			}
-		} catch (Exception e) {
+		} catch (Exception e) { // Check that the user owns the session and the applicant actually applied.
 			System.out.println("Error: " + e.getMessage());
 		}
 	}
 
-	// New MySessions() function for TutorHelp.
+	// MySessions() function
 	public static void MySessions(EmbeddedSQL esql, String role, int userID) {
-		try {
-			// Jacob: SQL to get all sessions for the logged-in user goes here.
+		try { // SQL to get all sessions for the logged-in user
+			String query;
+			if (role.equals("Student")) {
+				query = "SELECT S.sessionID, S.status, S.course_name, S.session_date, S.start_time, " +
+				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
+				        "FROM SESSIONS S WHERE S.studentID = " + userID;
+			} else {
+				query = "SELECT S.sessionID, S.status, S.course_name, S.session_date, S.start_time, " +
+				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
+				        "FROM SESSIONS S WHERE S.tutorID = " + userID;
+			}
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 		}
 	}
 
-	// New UpdateSession() function for TutorHelp.
+	// UpdateSession() function
 	public static void UpdateSession(EmbeddedSQL esql, String role, int userID) {
 		try {
 			int sessionID = Integer.parseInt(readText("Session ID: "));
 			String location = readText("New location: ");
 			String summary = readText("New session summary: ");
-			// Jacob: SQL to update the session's location and summary goes here.
-			// Make sure the session belongs to the logged-in user.
-			boolean changed = false; // Replace this with the UPDATE result.
-			if (changed) {
+			String query;
+			if (role.equals("Student")) { // SQL to update the session's location and summary
+				query = "UPDATE SESSIONS SET location = ?, session_summary = ? " +
+				        "WHERE sessionID = ? AND studentID = ? AND status IN ('Open', 'Scheduled')";
+			} else {
+				query = "UPDATE SESSIONS SET location = ?, session_summary = ? " +
+				        "WHERE sessionID = ? AND tutorID = ? AND status IN ('Open', 'Scheduled')";
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			// fill ?
+			stmt.setString(1, location);
+			stmt.setString(2, summary);
+			stmt.setInt(3, sessionID);
+			stmt.setInt(4, userID);
+			boolean changed = stmt.executeUpdate() > 0;
+			stmt.close();
+			if (changed) { // Ensures the session belongs to the logged-in user.
 				System.out.println("Session updated.");
 			} else {
 				System.out.println("Could not update session.");
@@ -425,14 +612,24 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New CancelSession() function for TutorHelp.
+	// CancelSession() function
 	public static void CancelSession(EmbeddedSQL esql, String role, int userID) {
-		try {
+		try { // SQL to change the session status to Canceled
 			int sessionID = Integer.parseInt(readText("Session ID: "));
-			// Jacob: SQL to change the session status to Canceled goes here.
-			// Make sure the user can cancel this session.
-			boolean canceled = false; // Replace this with the UPDATE result.
-			if (canceled) {
+			String query;
+			if (role.equals("Student")) {
+				query = "UPDATE SESSIONS SET status = 'Canceled' " +
+				        "WHERE sessionID = ? AND studentID = ? AND status IN ('Open', 'Scheduled', 'In Progress')";
+			} else {
+				query = "UPDATE SESSIONS SET status = 'Canceled' " +
+				        "WHERE sessionID = ? AND tutorID = ? AND status IN ('Open', 'Scheduled', 'In Progress')";
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setInt(1, sessionID);
+			stmt.setInt(2, userID);
+			boolean canceled = stmt.executeUpdate() > 0;
+			stmt.close();
+			if (canceled) { // Ensures the user can cancel this session.
 				System.out.println("Session canceled.");
 			} else {
 				System.out.println("Could not cancel session.");
@@ -442,7 +639,7 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New WriteReview() function for TutorHelp.
+	// WriteReview() function
 	public static void WriteReview(EmbeddedSQL esql, String role, int userID) {
 		try {
 			int sessionID = Integer.parseInt(readText("Completed session ID: "));
@@ -452,9 +649,28 @@ public class EmbeddedSQL {
 				System.out.println("Rating must be between 1 and 5.");
 				return;
 			}
-			// Jacob: SQL to add a review goes here.
-			// Make sure the user completed the session before leaving a review.
-			boolean created = false; // Replace this with the result.
+			String query;
+			if (role.equals("Student")) {
+				query = "INSERT INTO REVIEWS (reviewID, rating, comment, review_date, studentID, tutorID, review_type) " +
+				        "SELECT (SELECT COALESCE(MAX(reviewID), 0) + 1 FROM REVIEWS), ?, ?, CURRENT_DATE, " +
+				        "studentID, tutorID, 'Student' " +
+				        "FROM SESSIONS " +
+				        "WHERE sessionID = ? AND status = 'Completed' AND studentID = ? AND tutorID IS NOT NULL"; // Ensures the user completed the session before leaving a review.
+			} else {
+				query = "INSERT INTO REVIEWS (reviewID, rating, comment, review_date, studentID, tutorID, review_type) " +
+				        "SELECT (SELECT COALESCE(MAX(reviewID), 0) + 1 FROM REVIEWS), ?, ?, CURRENT_DATE, " +
+				        "studentID, tutorID, 'Tutor' " +
+				        "FROM SESSIONS " +
+				        "WHERE sessionID = ? AND status = 'Completed' AND tutorID = ? AND studentID IS NOT NULL"; // Ensures the user completed the session before leaving a review.
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			// fill ?
+			stmt.setInt(1, rating);
+			stmt.setString(2, comment);
+			stmt.setInt(3, sessionID);
+			stmt.setInt(4, userID);
+			boolean created = stmt.executeUpdate() > 0;
+			stmt.close();
 			if (created) {
 				System.out.println("Review submitted.");
 			} else {
@@ -465,41 +681,75 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New ShowUsers() function for TutorHelp.
+	// ShowUsers() function
 	public static void ShowUsers(EmbeddedSQL esql) {
 		try {
-			// Jacob: SQL to get all students and tutors goes here.
+			String query = "SELECT 'Student' AS role, studentID AS id, sname AS name, email, banned_by, ban_comment " +
+			               "FROM STUDENTS " +
+			               "UNION ALL " +
+			               "SELECT 'Tutor', tutorID, tname, email, banned_by, ban_comment " +
+			               "FROM TUTORS " +
+			               "ORDER BY role, id";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 		}
 	}
 
-	// New ShowSessions() function for TutorHelp.
+	// ShowSessions() function
 	public static void ShowSessions(EmbeddedSQL esql) {
-		try {
-			// Jacob: SQL to get all tutoring sessions goes here.
+		try { // SQL to get all tutoring sessions
+			String query = "SELECT sessionID, session_host, status, course_name, session_date, start_time, " +
+			               "end_time, hourly_rate, location, studentID, tutorID " +
+			               "FROM SESSIONS ORDER BY sessionID";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 		}
 	}
 
-	// New ShowReviews() function for TutorHelp.
+	// ShowReviews() function
 	public static void ShowReviews(EmbeddedSQL esql) {
-		try {
-			// Jacob: SQL to get all reviews goes here.
+		try { // SQL to get all reviews goes here.
+			String query = "SELECT reviewID, rating, comment, review_date, studentID, tutorID, review_type, removed_by " +
+			               "FROM REVIEWS ORDER BY reviewID";
+			int rowCount = esql.executeQuery(query);
+			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
 		}
 	}
 
-	// New BanUser() function for TutorHelp.
+	// BanUser() function
 	public static void BanUser(EmbeddedSQL esql, int adminID) {
-		try {
+		try { // SQL to ban a student or tutor
 			String role = readText("Ban Student or Tutor? ");
 			int userID = Integer.parseInt(readText("User ID: "));
 			String reason = readText("Reason: ");
-			// Jacob: SQL to ban a student or tutor goes here.
-			boolean banned = false; // Replace this with the result.
+			if (reason.length() == 0) {
+				System.out.println("A reason is required.");
+				return;
+			}
+			String query;
+			if (role.equalsIgnoreCase("Student")) {
+				query = "UPDATE STUDENTS SET banned_by = ?, ban_comment = ? " +
+				        "WHERE studentID = ? AND banned_by IS NULL";
+			} else if (role.equalsIgnoreCase("Tutor")) {
+				query = "UPDATE TUTORS SET banned_by = ?, ban_comment = ? " +
+				        "WHERE tutorID = ? AND banned_by IS NULL";
+			} else {
+				System.out.println("Please enter Student or Tutor.");
+				return;
+			}
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			// fill ?
+			stmt.setInt(1, adminID);
+			stmt.setString(2, reason);
+			stmt.setInt(3, userID);
+			boolean banned = stmt.executeUpdate() > 0;
+			stmt.close();
 			if (banned) {
 				System.out.println("User banned.");
 			} else {
@@ -510,12 +760,16 @@ public class EmbeddedSQL {
 		}
 	}
 
-	// New RemoveReview() function for TutorHelp.
+	// RemoveReview() function
 	public static void RemoveReview(EmbeddedSQL esql, int adminID) {
 		try {
 			int reviewID = Integer.parseInt(readText("Review ID: "));
-			// Jacob: SQL to mark a review as removed goes here.
-			boolean removed = false; // Replace this with the result.
+			String query = "UPDATE REVIEWS SET removed_by = ? WHERE reviewID = ? AND removed_by IS NULL";
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setInt(1, adminID);
+			stmt.setInt(2, reviewID);
+			boolean removed = stmt.executeUpdate() > 0;
+			stmt.close();
 			if (removed) {
 				System.out.println("Review removed.");
 			} else {

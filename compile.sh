@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 export CLASSPATH=$CLASSPATH:$PWD/pg73jdbc3.jar:$PWD/jbcrypt-0.4.jar
-javac EmbeddedSQL.java || exit 1
-java EmbeddedSQL bphan047_DB $PGPORT $USER
+javac EmbeddedSQL.java || return 1
+java EmbeddedSQL ${USER}_project_DB $PGPORT $USER
