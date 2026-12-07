@@ -1,0 +1,320 @@
+DROP TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+BEGIN
+COPY 5000
+COPY 2000
+COPY 50000
+COPY 7500
+COPY 7500
+COPY 40000
+COMMIT
+ANALYZE
+ANALYZE
+ANALYZE
+ANALYZE
+ANALYZE
+ANALYZE
+Query time without indexes
+Timing is on.
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=2744.79..2744.79 rows=1 width=64) (actual time=33.648..33.669 rows=562 loops=1)
+   Sort Key: (round(avg(r.rating), 2)) DESC
+   Sort Method: quicksort  Memory: 68kB
+   ->  GroupAggregate  (cost=2744.75..2744.78 rows=1 width=64) (actual time=27.411..33.400 rows=562 loops=1)
+         Group Key: t.tutorid
+         Filter: (avg(r.rating) >= '4'::numeric)
+         Rows Removed by Filter: 1238
+         ->  Sort  (cost=2744.75..2744.75 rows=1 width=36) (actual time=27.386..28.977 rows=27001 loops=1)
+               Sort Key: t.tutorid
+               Sort Method: quicksort  Memory: 2878kB
+               ->  Hash Join  (cost=1718.92..2744.74 rows=1 width=36) (actual time=8.226..19.129 rows=27001 loops=1)
+                     Hash Cond: (r.tutorid = t.tutorid)
+                     ->  Seq Scan on reviews r  (cost=0.00..913.00 rows=30043 width=8) (actual time=0.010..5.745 rows=30000 loops=1)
+                           Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                           Rows Removed by Filter: 10000
+                     ->  Hash  (cost=1718.91..1718.91 rows=1 width=32) (actual time=8.205..8.206 rows=1800 loops=1)
+                           Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 130kB
+                           ->  Hash Anti Join  (cost=1559.41..1718.91 rows=1 width=32) (actual time=7.316..7.823 rows=1800 loops=1)
+                                 Hash Cond: (t.tutorid = s.tutorid)
+                                 ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=32) (actual time=0.003..0.278 rows=2000 loops=1)
+                                       Filter: (banned_by IS NULL)
+                                 ->  Hash  (cost=1503.00..1503.00 rows=4513 width=4) (actual time=7.257..7.258 rows=4545 loops=1)
+                                       Buckets: 8192  Batches: 1  Memory Usage: 224kB
+                                       ->  Seq Scan on sessions s  (cost=0.00..1503.00 rows=4513 width=4) (actual time=0.009..6.730 rows=4545 loops=1)
+                                             Filter: ((status)::text = 'Scheduled'::text)
+                                             Rows Removed by Filter: 45455
+ Planning time: 0.635 ms
+ Execution time: 33.950 ms
+(28 rows)
+
+Time: 36.159 ms
+                                                                        QUERY PLAN                                                                         
+-----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=2788.03..2788.30 rows=108 width=59) (actual time=20.217..20.234 rows=466 loops=1)
+   Sort Key: r.review_date, r.reviewid
+   Sort Method: quicksort  Memory: 90kB
+   ->  Nested Loop  (cost=1725.55..2784.38 rows=108 width=59) (actual time=12.328..20.011 rows=466 loops=1)
+         ->  Hash Join  (cost=1725.27..2752.02 rows=108 width=51) (actual time=12.324..19.477 rows=466 loops=1)
+               Hash Cond: (r.studentid = st.studentid)
+               ->  Seq Scan on reviews r  (cost=0.00..913.00 rows=30043 width=43) (actual time=0.005..5.415 rows=30000 loops=1)
+                     Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                     Rows Removed by Filter: 10000
+               ->  Hash  (cost=1725.05..1725.05 rows=18 width=20) (actual time=12.305..12.306 rows=78 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                     ->  Nested Loop  (cost=1718.53..1725.05 rows=18 width=20) (actual time=12.088..12.292 rows=78 loops=1)
+                           ->  HashAggregate  (cost=1718.24..1718.42 rows=18 width=4) (actual time=12.070..12.080 rows=78 loops=1)
+                                 Group Key: s.studentid
+                                 ->  Hash Join  (cost=57.01..1718.20 rows=18 width=4) (actual time=0.876..12.033 rows=198 loops=1)
+                                       Hash Cond: (s.tutorid = t.tutorid)
+                                       ->  Seq Scan on sessions s  (cost=0.00..1565.50 rows=36380 width=8) (actual time=0.004..8.262 rows=36365 loops=1)
+                                             Filter: ((status)::text = ANY ('{Scheduled,"In Progress",Completed}'::text[]))
+                                             Rows Removed by Filter: 13635
+                                       ->  Hash  (cost=57.00..57.00 rows=1 width=4) (actual time=0.804..0.804 rows=11 loops=1)
+                                             Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                             ->  Seq Scan on tutors t  (cost=0.00..57.00 rows=1 width=4) (actual time=0.047..0.801 rows=11 loops=1)
+                                                   Filter: (lower((tname)::text) ~~ '%riley patel%'::text)
+                                                   Rows Removed by Filter: 1989
+                           ->  Index Scan using students_pkey on students st  (cost=0.28..0.37 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=78)
+                                 Index Cond: (studentid = s.studentid)
+         ->  Index Scan using tutors_pkey on tutors t2  (cost=0.28..0.30 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=466)
+               Index Cond: (tutorid = r.tutorid)
+ Planning time: 0.710 ms
+ Execution time: 20.294 ms
+(30 rows)
+
+Time: 21.601 ms
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=2744.79..2744.79 rows=1 width=79) (actual time=41.576..41.594 rows=523 loops=1)
+   Sort Key: (round(avg(r.rating), 2))
+   Sort Method: quicksort  Memory: 98kB
+   ->  GroupAggregate  (cost=2744.75..2744.78 rows=1 width=79) (actual time=35.798..41.395 rows=523 loops=1)
+         Group Key: t.tutorid
+         Filter: (avg(r.rating) < '2'::numeric)
+         Rows Removed by Filter: 1277
+         ->  Sort  (cost=2744.75..2744.75 rows=1 width=51) (actual time=35.787..37.781 rows=27001 loops=1)
+               Sort Key: t.tutorid
+               Sort Method: external merge  Disk: 1696kB
+               ->  Hash Join  (cost=1718.92..2744.74 rows=1 width=51) (actual time=7.332..17.825 rows=27001 loops=1)
+                     Hash Cond: (r.tutorid = t.tutorid)
+                     ->  Seq Scan on reviews r  (cost=0.00..913.00 rows=30043 width=8) (actual time=0.004..5.505 rows=30000 loops=1)
+                           Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                           Rows Removed by Filter: 10000
+                     ->  Hash  (cost=1718.91..1718.91 rows=1 width=47) (actual time=7.320..7.321 rows=1800 loops=1)
+                           Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 157kB
+                           ->  Hash Anti Join  (cost=1559.41..1718.91 rows=1 width=47) (actual time=6.574..7.066 rows=1800 loops=1)
+                                 Hash Cond: (t.tutorid = s.tutorid)
+                                 ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=47) (actual time=0.002..0.256 rows=2000 loops=1)
+                                       Filter: (banned_by IS NULL)
+                                 ->  Hash  (cost=1503.00..1503.00 rows=4513 width=4) (actual time=6.551..6.551 rows=4545 loops=1)
+                                       Buckets: 8192  Batches: 1  Memory Usage: 224kB
+                                       ->  Seq Scan on sessions s  (cost=0.00..1503.00 rows=4513 width=4) (actual time=0.004..6.100 rows=4545 loops=1)
+                                             Filter: ((status)::text = 'Scheduled'::text)
+                                             Rows Removed by Filter: 45455
+ Planning time: 0.196 ms
+ Execution time: 41.963 ms
+(28 rows)
+
+Time: 42.635 ms
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=2035.34..2046.54 rows=4482 width=24) (actual time=13.510..13.675 rows=4545 loops=1)
+   Sort Key: (count(*)) DESC, st.sname
+   Sort Method: quicksort  Memory: 548kB
+   ->  HashAggregate  (cost=1718.69..1763.51 rows=4482 width=24) (actual time=8.708..9.247 rows=4545 loops=1)
+         Group Key: st.studentid
+         ->  Hash Join  (cost=181.50..1696.28 rows=4482 width=16) (actual time=1.167..7.771 rows=4545 loops=1)
+               Hash Cond: (s.studentid = st.studentid)
+               ->  Seq Scan on sessions s  (cost=0.00..1503.00 rows=4482 width=4) (actual time=0.006..5.693 rows=4545 loops=1)
+                     Filter: ((status)::text = 'Canceled'::text)
+                     Rows Removed by Filter: 45455
+               ->  Hash  (cost=119.00..119.00 rows=5000 width=16) (actual time=1.153..1.154 rows=5000 loops=1)
+                     Buckets: 8192  Batches: 1  Memory Usage: 302kB
+                     ->  Seq Scan on students st  (cost=0.00..119.00 rows=5000 width=16) (actual time=0.003..0.569 rows=5000 loops=1)
+ Planning time: 0.142 ms
+ Execution time: 13.837 ms
+(15 rows)
+
+Time: 14.392 ms
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=2054.16..2065.45 rows=4513 width=80) (actual time=10.869..11.051 rows=4545 loops=1)
+   Sort Key: s.session_date, s.start_time
+   Sort Method: quicksort  Memory: 832kB
+   ->  Hash Join  (cost=253.50..1780.23 rows=4513 width=80) (actual time=1.610..9.190 rows=4545 loops=1)
+         Hash Cond: (s.tutorid = t.tutorid)
+         ->  Hash Join  (cost=181.50..1696.36 rows=4513 width=72) (actual time=1.156..7.978 rows=4545 loops=1)
+               Hash Cond: (s.studentid = st.studentid)
+               ->  Seq Scan on sessions s  (cost=0.00..1503.00 rows=4513 width=64) (actual time=0.004..5.882 rows=4545 loops=1)
+                     Filter: ((status)::text = 'Scheduled'::text)
+                     Rows Removed by Filter: 45455
+               ->  Hash  (cost=119.00..119.00 rows=5000 width=16) (actual time=1.146..1.146 rows=5000 loops=1)
+                     Buckets: 8192  Batches: 1  Memory Usage: 309kB
+                     ->  Seq Scan on students st  (cost=0.00..119.00 rows=5000 width=16) (actual time=0.003..0.547 rows=5000 loops=1)
+         ->  Hash  (cost=47.00..47.00 rows=2000 width=16) (actual time=0.451..0.451 rows=2000 loops=1)
+               Buckets: 2048  Batches: 1  Memory Usage: 114kB
+               ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=16) (actual time=0.003..0.217 rows=2000 loops=1)
+ Planning time: 0.192 ms
+ Execution time: 11.186 ms
+(18 rows)
+
+Time: 11.844 ms
+Query time with indexes
+Timing is on.
+                                                                               QUERY PLAN                                                                                
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1255.53..1255.54 rows=1 width=64) (actual time=36.243..36.267 rows=562 loops=1)
+   Sort Key: (round(avg(r.rating), 2)) DESC
+   Sort Method: quicksort  Memory: 68kB
+   ->  GroupAggregate  (cost=1255.49..1255.52 rows=1 width=64) (actual time=31.326..35.987 rows=562 loops=1)
+         Group Key: t.tutorid
+         Filter: (avg(r.rating) >= '4'::numeric)
+         Rows Removed by Filter: 1238
+         ->  Sort  (cost=1255.49..1255.50 rows=1 width=36) (actual time=31.307..32.294 rows=27001 loops=1)
+               Sort Key: t.tutorid
+               Sort Method: quicksort  Memory: 2878kB
+               ->  Nested Loop  (cost=1094.38..1255.48 rows=1 width=36) (actual time=3.083..24.661 rows=27001 loops=1)
+                     ->  Hash Anti Join  (cost=1094.09..1253.59 rows=1 width=32) (actual time=3.052..3.669 rows=1800 loops=1)
+                           Hash Cond: (t.tutorid = s.tutorid)
+                           ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=32) (actual time=0.007..0.330 rows=2000 loops=1)
+                                 Filter: (banned_by IS NULL)
+                           ->  Hash  (cost=1037.68..1037.68 rows=4513 width=4) (actual time=2.980..2.981 rows=4545 loops=1)
+                                 Buckets: 8192  Batches: 1  Memory Usage: 224kB
+                                 ->  Bitmap Heap Scan on sessions s  (cost=103.27..1037.68 rows=4513 width=4) (actual time=0.493..2.497 rows=4545 loops=1)
+                                       Recheck Cond: ((status)::text = 'Scheduled'::text)
+                                       Heap Blocks: exact=878
+                                       ->  Bitmap Index Scan on index_session_status  (cost=0.00..102.14 rows=4513 width=0) (actual time=0.399..0.400 rows=4545 loops=1)
+                                             Index Cond: ((status)::text = 'Scheduled'::text)
+                     ->  Index Scan using index_reviews_tutor on reviews r  (cost=0.29..1.74 rows=15 width=8) (actual time=0.001..0.010 rows=15 loops=1800)
+                           Index Cond: (tutorid = t.tutorid)
+                           Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                           Rows Removed by Filter: 5
+ Planning time: 0.890 ms
+ Execution time: 36.537 ms
+(28 rows)
+
+Time: 39.036 ms
+                                                                             QUERY PLAN                                                                             
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=202.44..202.71 rows=108 width=59) (actual time=2.889..2.907 rows=466 loops=1)
+   Sort Key: r.review_date, r.reviewid
+   Sort Method: quicksort  Memory: 90kB
+   ->  Nested Loop  (cost=143.74..198.80 rows=108 width=59) (actual time=1.202..2.694 rows=466 loops=1)
+         ->  Nested Loop  (cost=143.46..166.43 rows=108 width=51) (actual time=1.199..2.196 rows=466 loops=1)
+               ->  Nested Loop  (cost=143.17..149.69 rows=18 width=20) (actual time=1.189..1.399 rows=78 loops=1)
+                     ->  HashAggregate  (cost=142.89..143.07 rows=18 width=4) (actual time=1.178..1.188 rows=78 loops=1)
+                           Group Key: s.studentid
+                           ->  Nested Loop  (cost=4.47..142.84 rows=18 width=4) (actual time=0.055..1.136 rows=198 loops=1)
+                                 ->  Seq Scan on tutors t  (cost=0.00..57.00 rows=1 width=4) (actual time=0.035..0.728 rows=11 loops=1)
+                                       Filter: (lower((tname)::text) ~~ '%riley patel%'::text)
+                                       Rows Removed by Filter: 1989
+                                 ->  Bitmap Heap Scan on sessions s  (cost=4.47..85.67 rows=17 width=8) (actual time=0.012..0.035 rows=18 loops=11)
+                                       Recheck Cond: (tutorid = t.tutorid)
+                                       Filter: ((status)::text = ANY ('{Scheduled,"In Progress",Completed}'::text[]))
+                                       Rows Removed by Filter: 7
+                                       Heap Blocks: exact=271
+                                       ->  Bitmap Index Scan on index_sessions_tutor  (cost=0.00..4.46 rows=23 width=0) (actual time=0.008..0.008 rows=25 loops=11)
+                                             Index Cond: (tutorid = t.tutorid)
+                     ->  Index Scan using students_pkey on students st  (cost=0.28..0.37 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=78)
+                           Index Cond: (studentid = s.studentid)
+               ->  Index Scan using index_reviews_student on reviews r  (cost=0.29..0.87 rows=6 width=43) (actual time=0.006..0.009 rows=6 loops=78)
+                     Index Cond: (studentid = st.studentid)
+                     Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                     Rows Removed by Filter: 2
+         ->  Index Scan using tutors_pkey on tutors t2  (cost=0.28..0.30 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=466)
+               Index Cond: (tutorid = r.tutorid)
+ Planning time: 0.970 ms
+ Execution time: 2.959 ms
+(29 rows)
+
+Time: 4.533 ms
+                                                                               QUERY PLAN                                                                                
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1255.53..1255.54 rows=1 width=79) (actual time=42.041..42.061 rows=523 loops=1)
+   Sort Key: (round(avg(r.rating), 2))
+   Sort Method: quicksort  Memory: 98kB
+   ->  GroupAggregate  (cost=1255.49..1255.52 rows=1 width=79) (actual time=36.159..41.852 rows=523 loops=1)
+         Group Key: t.tutorid
+         Filter: (avg(r.rating) < '2'::numeric)
+         Rows Removed by Filter: 1277
+         ->  Sort  (cost=1255.49..1255.50 rows=1 width=51) (actual time=36.149..38.142 rows=27001 loops=1)
+               Sort Key: t.tutorid
+               Sort Method: external sort  Disk: 1688kB
+               ->  Nested Loop  (cost=1094.38..1255.48 rows=1 width=51) (actual time=2.384..21.563 rows=27001 loops=1)
+                     ->  Hash Anti Join  (cost=1094.09..1253.59 rows=1 width=47) (actual time=2.379..2.944 rows=1800 loops=1)
+                           Hash Cond: (t.tutorid = s.tutorid)
+                           ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=47) (actual time=0.003..0.277 rows=2000 loops=1)
+                                 Filter: (banned_by IS NULL)
+                           ->  Hash  (cost=1037.68..1037.68 rows=4513 width=4) (actual time=2.353..2.354 rows=4545 loops=1)
+                                 Buckets: 8192  Batches: 1  Memory Usage: 224kB
+                                 ->  Bitmap Heap Scan on sessions s  (cost=103.27..1037.68 rows=4513 width=4) (actual time=0.350..1.941 rows=4545 loops=1)
+                                       Recheck Cond: ((status)::text = 'Scheduled'::text)
+                                       Heap Blocks: exact=878
+                                       ->  Bitmap Index Scan on index_session_status  (cost=0.00..102.14 rows=4513 width=0) (actual time=0.260..0.260 rows=4545 loops=1)
+                                             Index Cond: ((status)::text = 'Scheduled'::text)
+                     ->  Index Scan using index_reviews_tutor on reviews r  (cost=0.29..1.74 rows=15 width=8) (actual time=0.002..0.009 rows=15 loops=1800)
+                           Index Cond: (tutorid = t.tutorid)
+                           Filter: ((removed_by IS NULL) AND ((review_type)::text = 'Student'::text))
+                           Rows Removed by Filter: 5
+ Planning time: 0.266 ms
+ Execution time: 42.460 ms
+(28 rows)
+
+Time: 43.217 ms
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1569.39..1580.59 rows=4482 width=24) (actual time=9.489..9.646 rows=4545 loops=1)
+   Sort Key: (count(*)) DESC, st.sname
+   Sort Method: quicksort  Memory: 548kB
+   ->  HashAggregate  (cost=1252.74..1297.56 rows=4482 width=24) (actual time=4.625..5.177 rows=4545 loops=1)
+         Group Key: st.studentid
+         ->  Hash Join  (cost=284.53..1230.33 rows=4482 width=16) (actual time=1.570..3.735 rows=4545 loops=1)
+               Hash Cond: (s.studentid = st.studentid)
+               ->  Bitmap Heap Scan on sessions s  (cost=103.03..1037.05 rows=4482 width=4) (actual time=0.437..1.639 rows=4545 loops=1)
+                     Recheck Cond: ((status)::text = 'Canceled'::text)
+                     Heap Blocks: exact=878
+                     ->  Bitmap Index Scan on index_session_status  (cost=0.00..101.91 rows=4482 width=0) (actual time=0.351..0.352 rows=4545 loops=1)
+                           Index Cond: ((status)::text = 'Canceled'::text)
+               ->  Hash  (cost=119.00..119.00 rows=5000 width=16) (actual time=1.124..1.124 rows=5000 loops=1)
+                     Buckets: 8192  Batches: 1  Memory Usage: 302kB
+                     ->  Seq Scan on students st  (cost=0.00..119.00 rows=5000 width=16) (actual time=0.004..0.578 rows=5000 loops=1)
+ Planning time: 0.189 ms
+ Execution time: 9.805 ms
+(17 rows)
+
+Time: 10.433 ms
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1588.84..1600.12 rows=4513 width=80) (actual time=6.507..6.673 rows=4545 loops=1)
+   Sort Key: s.session_date, s.start_time
+   Sort Method: quicksort  Memory: 832kB
+   ->  Hash Join  (cost=356.77..1314.90 rows=4513 width=80) (actual time=1.879..4.806 rows=4545 loops=1)
+         Hash Cond: (s.tutorid = t.tutorid)
+         ->  Hash Join  (cost=284.77..1231.04 rows=4513 width=72) (actual time=1.420..3.585 rows=4545 loops=1)
+               Hash Cond: (s.studentid = st.studentid)
+               ->  Bitmap Heap Scan on sessions s  (cost=103.27..1037.68 rows=4513 width=64) (actual time=0.327..1.433 rows=4545 loops=1)
+                     Recheck Cond: ((status)::text = 'Scheduled'::text)
+                     Heap Blocks: exact=878
+                     ->  Bitmap Index Scan on index_session_status  (cost=0.00..102.14 rows=4513 width=0) (actual time=0.234..0.234 rows=4545 loops=1)
+                           Index Cond: ((status)::text = 'Scheduled'::text)
+               ->  Hash  (cost=119.00..119.00 rows=5000 width=16) (actual time=1.087..1.088 rows=5000 loops=1)
+                     Buckets: 8192  Batches: 1  Memory Usage: 309kB
+                     ->  Seq Scan on students st  (cost=0.00..119.00 rows=5000 width=16) (actual time=0.003..0.537 rows=5000 loops=1)
+         ->  Hash  (cost=47.00..47.00 rows=2000 width=16) (actual time=0.456..0.456 rows=2000 loops=1)
+               Buckets: 2048  Batches: 1  Memory Usage: 114kB
+               ->  Seq Scan on tutors t  (cost=0.00..47.00 rows=2000 width=16) (actual time=0.003..0.223 rows=2000 loops=1)
+ Planning time: 0.247 ms
+ Execution time: 6.809 ms
+(20 rows)
+
+Time: 7.468 ms
