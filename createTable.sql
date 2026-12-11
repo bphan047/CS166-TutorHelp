@@ -23,7 +23,7 @@ CREATE TABLE STUDENTS(
     major VARCHAR(100),
     email VARCHAR(100) UNIQUE NOT NULL,
     password_hash VARCHAR(60),
-    year INT,
+    year INT CHECK (year > 0),
     banned_by INT,
     ban_comment VARCHAR(200),
     FOREIGN KEY (banned_by) REFERENCES ADMINS(adminID)
@@ -82,6 +82,7 @@ CREATE TABLE SESSIONS(
     session_host VARCHAR(100) CHECK (
     session_host = 'Student' OR
     session_host = 'Tutor'),
+    CHECK (end_time > start_time),
     FOREIGN KEY (studentID) REFERENCES STUDENTS(studentID),
     FOREIGN KEY (tutorID) REFERENCES TUTORS(tutorID)
 );
