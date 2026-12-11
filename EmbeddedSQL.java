@@ -52,13 +52,13 @@ public class EmbeddedSQL {
 		while (rs.next()) {
 			if (outputHeader) {
 				for (int i = 1; i <= numCol; i++) {
-					System.out.print(rsmd.getColumnName(i) + "\t");
+					System.out.print(rsmd.getColumnName(i) + " | ");
 				}
 				System.out.println();
 				outputHeader = false;
 			}
 			for (int i = 1; i <= numCol; i++) {
-				System.out.print(rs.getString(i) + "\t");
+				System.out.print(rs.getString(i) + " | ");
 			}
 			System.out.println();
 			++rowCount;
@@ -135,8 +135,23 @@ public class EmbeddedSQL {
 		return input;
 	}
 
-	// New function using BufferedReader and readLine() from Lab 6.
+	// Modified lab6 BufferedReader and readLine() for sql injection protection
+	// Only letters, digits, spaces allowed
+	public static boolean isSafeText(String s) {
+		return s != null && s.matches("[A-Za-z0-9 .,:@_-]*") && !s.contains("--");
+	}
+
 	public static String readText(String message) throws Exception {
+		System.out.print(message);
+		String text = in.readLine();
+		if (!isSafeText(text)) {
+			throw new Exception("Input contains invalid characters.");
+		}
+		return text;
+	}
+
+	// Passwords are hashed and never put into SQL, so they may contain special characters.
+	public static String readPassword(String message) throws Exception {
 		System.out.print(message);
 		return in.readLine();
 	}
@@ -150,13 +165,13 @@ public class EmbeddedSQL {
 		while (rs.next()) {
 			if (outputHeader) {
 				for (int i = 1; i <= numCol; i++) {
-					System.out.print(rsmd.getColumnName(i) + "\t");
+					System.out.print(rsmd.getColumnName(i) + " | ");
 				}
 				System.out.println();
 				outputHeader = false;
 			}
 			for (int i = 1; i <= numCol; i++) {
-				System.out.print(rs.getString(i) + "\t");
+				System.out.print(rs.getString(i) + " | ");
 			}
 			System.out.println();
 			++rowCount;
@@ -181,11 +196,13 @@ public class EmbeddedSQL {
 			}
 			String name = readText("Name: ");
 			String email = readText("Email: ");
-			String password = readText("Password: ");
+			String password = readPassword("Password: ");
 			String college = readText("College: ");
+			int year = 0;
 			String details;
 			if (role.equals("Student")) {
 				details = readText("Major: ");
+				year = Integer.parseInt(readText("Year: "));
 			} else {
 				details = readText("Expertise: ");
 			}
@@ -194,13 +211,17 @@ public class EmbeddedSQL {
 				System.out.println("Required information is missing.");
 				return;
 			}
+			if (role.equals("Student") && year <= 0) {
+				System.out.println("Year must be greater than 0.");
+				return;
+			}
 			// Added jBCrypt for password hashing; not from Lab 6.
 			String passwordHash = BCrypt.hashpw(password, BCrypt.gensalt());
 			// Register SQL
 			String query;
 			if (role.equals("Student")) {
-				query = "INSERT INTO STUDENTS (studentID, sname, college, major, email, password_hash) " +
-				        "VALUES ((SELECT COALESCE(MAX(studentID), 0) + 1 FROM STUDENTS), ?, ?, ?, ?, ?)"; // the variables storing
+				query = "INSERT INTO STUDENTS (studentID, sname, college, major, email, password_hash, year) " +
+						"VALUES ((SELECT COALESCE(MAX(studentID), 0) + 1 FROM STUDENTS), ?, ?, ?, ?, ?, ?)"; // the variables storing
 			} else {
 				query = "INSERT INTO TUTORS (tutorID, tname, college, expertise, email, password_hash) " +
 				        "VALUES ((SELECT COALESCE(MAX(tutorID), 0) + 1 FROM TUTORS), ?, ?, ?, ?, ?)";
@@ -213,6 +234,9 @@ public class EmbeddedSQL {
 				stmt.setString(3, details);
 				stmt.setString(4, email);
 				stmt.setString(5, passwordHash);
+				if (role.equals("Student")) {
+						stmt.setInt(6, year);
+				}
 				stmt.executeUpdate();
 				stmt.close();
 				created = true;
@@ -252,7 +276,7 @@ public class EmbeddedSQL {
 				return;
 			}
 			String email = readText("Email: ");
-			String password = readText("Password: ");
+			String password = readPassword("Password: ");
 			String query;
 			if (role.equals("Student")) { // search compares for user credentials match
 				query = "SELECT studentID, password_hash, banned_by FROM STUDENTS WHERE email = ?";
@@ -375,7 +399,7 @@ public class EmbeddedSQL {
 			System.out.println("3. View reviews");
 			System.out.println("4. Ban a user");
 			System.out.println("5. Remove a review");
-			System.out.println("6. Reports (8 Queries)");
+			System.out.println("6. Reports");
 			System.out.println("0. Logout");
 			switch (readChoice()) {
 				case 1: ShowUsers(esql); break;
@@ -447,6 +471,10 @@ public class EmbeddedSQL {
 			double rate = Double.parseDouble(readText("Hourly rate: "));
 			String location = readText("Location: ");
 			String summary = readText("Session summary: ");
+			if (!java.time.LocalTime.parse(end).isAfter(java.time.LocalTime.parse(start))) { // catch invalid end time before start time
+				System.out.println("End time must be later than start time.");
+				return;
+			}
 			// SQL to create a new tutoring session
 			// Ensures the user can post it and give the session a unique ID.
 			String query;
@@ -594,13 +622,18 @@ public class EmbeddedSQL {
 			if (role.equals("Student")) {
 				query = "SELECT S.sessionID, S.status, S.course_name, S.session_date, S.start_time, " +
 				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
-				        "FROM SESSIONS S WHERE S.studentID = " + userID;
+				        "FROM SESSIONS S WHERE S.studentID = ?";
 			} else {
 				query = "SELECT S.sessionID, S.status, S.course_name, S.session_date, S.start_time, " +
 				        "S.end_time, S.hourly_rate, S.location, S.session_summary " +
-				        "FROM SESSIONS S WHERE S.tutorID = " + userID;
+				        "FROM SESSIONS S WHERE S.tutorID = ?";
 			}
-			int rowCount = esql.executeQuery(query);
+			PreparedStatement stmt = esql._connection.prepareStatement(query);
+			stmt.setInt(1, userID);
+			ResultSet rs = stmt.executeQuery();
+			int rowCount = printResults(rs);
+			rs.close();
+			stmt.close();
 			System.out.println("total row(s): " + rowCount);
 		} catch (Exception e) {
 			System.out.println(e.getMessage());
@@ -831,8 +864,7 @@ public class EmbeddedSQL {
 	// Query 2: Find the reviews of students who have booked a session with the input name
 	public static void StudentReviewsForTutor(EmbeddedSQL esql) {
 		try {
-			System.out.print("\tEnter tutor name: ");
-			String name = in.readLine();
+			String name = readText("\tEnter tutor name: ");
 			String query = "SELECT R.reviewID, ST.sname AS student, T2.tname AS reviewed_tutor, R.rating, R.comment, R.review_date " +
 			               "FROM REVIEWS R, STUDENTS ST, TUTORS T2 " +
 			               "WHERE R.studentID = ST.studentID AND R.tutorID = T2.tutorID " +
@@ -856,8 +888,7 @@ public class EmbeddedSQL {
 	// Query 3: Find the lowest rated review for the input Tutor name
 	public static void LowestReviewForTutor(EmbeddedSQL esql) {
 		try {
-			System.out.print("\tEnter tutor name: ");
-			String name = in.readLine();
+			String name = readText("\tEnter tutor name: ");
 			String query = "SELECT R.reviewID, T.tname AS tutor, ST.sname AS student, R.rating, R.comment, R.review_date " +
 			               "FROM REVIEWS R, TUTORS T, STUDENTS ST " +
 			               "WHERE R.tutorID = T.tutorID AND R.studentID = ST.studentID " +
