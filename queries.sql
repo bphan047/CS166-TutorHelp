@@ -29,7 +29,7 @@ SELECT R.reviewID, T.tname AS tutor, ST.sname AS student, R.rating, R.comment, R
 FROM REVIEWS R, TUTORS T, STUDENTS ST
 WHERE R.tutorID = T.tutorID AND R.studentID = ST.studentID
 AND R.review_type = 'Student' AND R.removed_by IS NULL
-AND LOWER(T.tname) LIKE LOWER('%Riley Patel%')
+AND LOWER(T.tname) LIKE LOWER('%Riley Patel%')  -- AI suggested switching this to lower
 AND R.rating = (SELECT MIN(R2.rating) FROM REVIEWS R2
                 WHERE R2.tutorID = R.tutorID AND R2.review_type = 'Student' AND R2.removed_by IS NULL);
 
@@ -39,7 +39,7 @@ SELECT T.tutorID, T.tname, T.email, ROUND(AVG(R.rating), 2) AS avg_rating
 FROM TUTORS T, REVIEWS R
 WHERE T.tutorID = R.tutorID AND R.review_type = 'Student'
 AND R.removed_by IS NULL AND T.banned_by IS NULL
-AND NOT EXISTS (SELECT 1 FROM SESSIONS S
+AND NOT EXISTS (SELECT 1 FROM SESSIONS S        -- AI suggested this implementation as a fix for excluding tutors who currently have a 'Scheduled' session
                 WHERE S.tutorID = T.tutorID AND S.status = 'Scheduled')
 GROUP BY T.tutorID, T.tname, T.email
 HAVING AVG(R.rating) < 2
